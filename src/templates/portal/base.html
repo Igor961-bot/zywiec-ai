@@ -1,0 +1,4 @@
+{% load static %}<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{% block title %}DocBot{% endblock %}</title><link rel="stylesheet" href="{% static 'portal/app.css' %}"></head>
+<body>{% if user.is_authenticated %}<header class="topbar"><a class="brand" href="{% url 'home' %}"><span class="brand-mark">D</span> docbot<span class="brand-dot">.</span></a><div class="top-actions"><a class="icon-link" href="{% url 'profile' %}">⚙ <span>Profil</span></a><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button">Wyloguj</button></form></div></header>{% endif %}
+{% if messages %}<div class="flash-wrap">{% for message in messages %}<div class="flash {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% block content %}{% endblock %}</body></html>

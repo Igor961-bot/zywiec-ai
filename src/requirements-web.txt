@@ -1,0 +1,5 @@
+Django>=5.1,<6.0
+requests>=2.31
+pypdfium2>=4.30.0
+Pillow>=10.0.0
+python-multipart>=0.0.9
