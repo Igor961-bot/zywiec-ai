@@ -80,25 +80,29 @@ def _mock_ask_response(question: str, doc_id: str | None, document_title: str | 
     }
 
 
+def _backend_error(response: requests.Response) -> str:
+    try:
+        return str(response.json().get("detail") or response.text[:300])
+    except Exception:
+        return response.text[:300] or f"HTTP {response.status_code}"
+
+
 def _ingest_via_backend(filename: str, data: bytes, content_type: str) -> dict:
-    """Wysyła plik do serwera FastAPI (/ingest), próbuje lokalnego pipeline'u, a gdy backend jest pusty — używa mocka."""
+    """Wysyła plik do serwera FastAPI (/ingest). Gdy serwer nie działa (brak połączenia), uruchamia pipeline w procesie.
+    Błędy backendu są zgłaszane użytkownikowi — bez cichego przełączania na atrapę."""
     try:
         response = requests.post(
             f"{settings.DOCBOT_API_URL}/ingest",
             files={"file": (filename, data, content_type or "application/octet-stream")},
-            timeout=3,
+            timeout=settings.DOCBOT_INGEST_TIMEOUT_S,
         )
-        response.raise_for_status()
-        return response.json()["document"]
-    except Exception:
-        try:
-            from app.ingestion import pipeline
+    except requests.ConnectionError:
+        from app.ingestion import pipeline
 
-            if hasattr(pipeline, "ingest_bytes"):
-                return pipeline.ingest_bytes(filename=filename, data=data)
-        except Exception:
-            pass
-        return _mock_ingest_document(filename=filename, data=data)
+        return pipeline.ingest_bytes(filename=filename, data=data, content_type=content_type)
+    if response.status_code >= 400:
+        raise RuntimeError(_backend_error(response))
+    return response.json()["document"]
 
 
 def _ask_via_backend(
@@ -108,7 +112,8 @@ def _ask_via_backend(
     system_prompt: str | None,
     document_title: str | None = None,
 ) -> dict:
-    """Wysyła pytanie do FastAPI (/ask), próbuje lokalnego AgentOrchestrator, a gdy backend jest pusty — zwraca mock."""
+    """Wysyła pytanie do FastAPI (/ask); gdy serwer nie działa, używa AgentOrchestrator w procesie.
+    Błędy backendu są zgłaszane (widok zwróci komunikat), bez zwracania atrapy odpowiedzi."""
     payload = {
         "question": question,
         "session_id": session_id,
@@ -116,20 +121,17 @@ def _ask_via_backend(
         "system_prompt": system_prompt,
     }
     try:
-        r = requests.post(f"{settings.DOCBOT_API_URL}/ask", json=payload, timeout=3)
-        r.raise_for_status()
-        return r.json()
-    except Exception:
-        try:
-            orch = _get_local_orchestrator()
-            return orch.ask(
-                question=question,
-                session_id=session_id,
-                doc_id=doc_id or None,
-                system_prompt=system_prompt,
-            )
-        except Exception:
-            return _mock_ask_response(question=question, doc_id=doc_id, document_title=document_title)
+        r = requests.post(f"{settings.DOCBOT_API_URL}/ask", json=payload, timeout=settings.DOCBOT_ASK_TIMEOUT_S)
+    except requests.ConnectionError:
+        return _get_local_orchestrator().ask(
+            question=question,
+            session_id=session_id,
+            doc_id=doc_id or None,
+            system_prompt=system_prompt,
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(_backend_error(r))
+    return r.json()
 
 
 def _profile(user):

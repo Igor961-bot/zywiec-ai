@@ -1,0 +1,21 @@
+# Zamknięty, wersjonowany słownik faset (blok 3). Profiler (LLM) wybiera WYŁĄCZNIE spośród tych identyfikatorów.
+# Nowe hasła zaproponowane przez model trafiają do katalogu jako `proposed_topics` i czekają na akceptację człowieka —
+# słownik rośnie kontrolowanie, nie automatycznie. Hierarchia: `rodzic/dziecko`.
+version: 1
+topics:
+  produkcja: "Produkcja i technologia"
+  produkcja/warzenie: "Warzenie, fermentacja, leżakowanie"
+  produkcja/pakowanie: "Rozlew, pakowanie, linie produkcyjne"
+  produkcja/utrzymanie_ruchu: "Utrzymanie ruchu, awarie, RCFA"
+  jakosc: "Jakość, laboratorium, normy, audyty"
+  bhp_srodowisko: "BHP, ochrona środowiska, ppoż."
+  hr_kadry: "HR, kadry, szkolenia, wynagrodzenia"
+  finanse: "Finanse, księgowość, controlling"
+  logistyka_zakupy: "Logistyka, magazyn, zakupy, transport, zamówienia"
+  sprzedaz_marketing: "Sprzedaż, marketing, komunikacja z klientem"
+  prawo_compliance: "Prawo, umowy, regulaminy, zgodność, RODO"
+  it_systemy: "IT i systemy informatyczne"
+  ubezpieczenia_swiadczenia: "Ubezpieczenia społeczne i świadczenia (składki, emerytury, renty, wypadki)"
+  ubezpieczenia_swiadczenia/rehabilitacja: "Rehabilitacja i profilaktyka zdrowotna"
+  historia_instytucji: "Historia, jubileusze, monografie, kultura organizacji"
+  inne: "Inne / nieokreślone"

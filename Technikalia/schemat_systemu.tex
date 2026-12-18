@@ -1,0 +1,110 @@
+% Schemat systemu RAG dla Żywca (bez elementów poprzecznych).
+% Różowe bloki: używają LLM do jakiegoś zadania.
+% Szare bloki: w pełni algorytmiczne.
+%
+% Kompilacja:  pdflatex schemat_systemu.tex
+% Wstawienie do większego dokumentu:  \usepackage{standalone} + \includestandalone{schemat_systemu}
+\documentclass[tikz,border=8pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+
+\usetikzlibrary{arrows.meta}
+
+% --- Kolory -----------------------------------------------------------------
+\definecolor{llmfill}{HTML}{F4C0D1}   % różowy: blok używa LLM
+\definecolor{llmline}{HTML}{993556}
+\definecolor{llmtext}{HTML}{4B1528}
+\definecolor{algfill}{HTML}{D3D1C7}   % szary: blok w pełni algorytmiczny
+\definecolor{algline}{HTML}{5F5E5A}
+\definecolor{algtext}{HTML}{2C2C2A}
+
+% --- Style ------------------------------------------------------------------
+\tikzset{
+  blk/.style   = {draw, rounded corners=3pt, line width=0.5pt, align=center,
+                  inner sep=4pt, minimum width=4.3cm, font=\small},
+  llm/.style   = {blk, fill=llmfill, draw=llmline, text=llmtext},
+  alg/.style   = {blk, fill=algfill, draw=algline, text=algtext},
+  two/.style   = {minimum height=1.15cm},
+  flow/.style  = {-{Stealth[length=5pt]}, line width=0.6pt, draw=algline},
+  flow2/.style = {{Stealth[length=5pt]}-{Stealth[length=5pt]}, line width=0.6pt, draw=algline},
+  col/.style   = {draw=algline, dashed, rounded corners=6pt, line width=0.5pt},
+  collabel/.style = {font=\small\bfseries, text=algtext}
+}
+
+% Tytuł pogrubiony + podtytuł w mniejszym kroju
+\newcommand{\bt}[2]{\textbf{#1}\\[-1pt]{\footnotesize\mdseries #2}}
+
+\begin{document}
+\begin{tikzpicture}
+
+  % --- Źródła danych ---------------------------------------------------------
+  \node[alg, minimum width=16cm, minimum height=1.1cm] (src) at (5.6,0)
+    {\bt{Źródła danych}{dokumenty, tabele, statystyki, obrazy}};
+
+  % --- Kontenery kolumn ------------------------------------------------------
+  \draw[col] (-2.4,-1.5) rectangle (2.4,-12.6);
+  \draw[col] ( 3.2,-1.5) rectangle (8.0,-12.6);
+  \draw[col] ( 8.8,-1.5) rectangle (13.6,-12.6);
+  \node[collabel] at ( 0.0,-1.95) {Ładowanie (batch)};
+  \node[collabel] at ( 5.6,-1.95) {Magazyny};
+  \node[collabel] at (11.2,-1.95) {Wyszukiwanie};
+
+  \draw[flow] (0,-0.55) -- (0,-1.5);
+
+  % --- Kolumna 1: ładowanie --------------------------------------------------
+  \node[alg, two] (p1) at (0,-3.2)  {\bt{1 Konektory, hash}{wykrywanie zmian}};
+  \node[alg, two] (p2) at (0,-4.85) {\bt{2 Parsowanie, IR}{Docling, OCR, tabele}};
+  \node[llm, two] (p3) at (0,-6.5)  {\bt{3 Profiler, fasety}{reguły + klasyfikator LLM}};
+  \node[llm, two] (p4) at (0,-8.15) {\bt{4 Wzbogacanie}{destylacja, pytania, VLM}};
+  \node[alg, two] (p5) at (0,-9.8)  {\bt{5 Chunkowanie}{reguły wg profilu}};
+  \node[alg, two] (p6) at (0,-11.45){\bt{6 Embeddingi}{dense, sparse, obrazy}};
+
+  \draw[flow] (p1) -- (p2);
+  \draw[flow] (p2) -- (p3);
+  \draw[flow] (p3) -- (p4);
+  \draw[flow] (p4) -- (p5);
+  \draw[flow] (p5) -- (p6);
+
+  % --- Strzałki między kolumnami ---------------------------------------------
+  \draw[flow] (2.4,-7.05) -- (3.2,-7.05);
+  \draw[flow] (8.0,-7.05) -- (8.8,-7.05);
+
+  % --- Kolumna 2: magazyny ---------------------------------------------------
+  \node[alg, two] (s7)  at (5.6,-3.2)  {\bt{7 Magazyn IR}{źródło prawdy, pliki}};
+  \node[alg, two] (s8)  at (5.6,-5.95) {\bt{8 Katalog}{wersje, fasety, ACL}};
+  \node[alg, two] (s9)  at (5.6,-8.7)  {\bt{9 Baza wektorowa}{indeks pochodny}};
+  \node[alg, two] (s10) at (5.6,-11.45){\bt{10 Dane liczbowe}{DuckDB, Parquet}};
+
+  % --- Kolumna 3: wyszukiwanie -----------------------------------------------
+  \node[llm, minimum height=5.6cm] (api) at (11.2,-5.425)
+    {\textbf{11 Knowledge API}\\[7pt]
+     \footnotesize\mdseries
+     ACL i filtry faset\\[4pt]
+     hybryda + reranker\\[4pt]
+     routing zapytań (LLM)\\[4pt]
+     SQL dla liczb (LLM)\\[4pt]
+     kontekst, cytaty};
+
+  \node[llm, minimum height=2.125cm] (app) at (11.2,-10.9625)
+    {\bt{12 Aplikacje}{RAG, agent, RCFA}};
+
+  \draw[flow2] (api.south) -- (app.north);
+
+  % --- Legenda ---------------------------------------------------------------
+  \node[draw=llmline, fill=llmfill, rounded corners=2pt, line width=0.5pt,
+        minimum width=0.5cm, minimum height=0.35cm] (lg1) at (-2.1,-13.5) {};
+  \node[anchor=west, font=\footnotesize] at (lg1.east) {\ używa LLM do zadania};
+  \node[draw=algline, fill=algfill, rounded corners=2pt, line width=0.5pt,
+        minimum width=0.5cm, minimum height=0.35cm] (lg2) at (3.4,-13.5) {};
+  \node[anchor=west, font=\footnotesize] at (lg2.east) {\ w pełni algorytmiczny};
+
+  \node[anchor=north west, font=\scriptsize, text width=16cm, align=left]
+    at (-2.4,-13.95)
+    {Modele neuronowe niegeneratywne (analiza układu i OCR, embeddingi, reranker)
+     zaliczono do bloków algorytmicznych.};
+
+\end{tikzpicture}
+\end{document}

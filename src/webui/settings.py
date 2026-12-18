@@ -25,3 +25,6 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 DOCBOT_API_URL = os.getenv("DOCBOT_API_URL", "http://127.0.0.1:8010").rstrip("/")
+# Ingest dużego PDF-a (parsowanie Doclingiem + wzbogacanie LLM) trwa minuty, odpowiedź agenta — kilkanaście sekund.
+DOCBOT_INGEST_TIMEOUT_S = int(os.getenv("DOCBOT_INGEST_TIMEOUT_S", "1800"))
+DOCBOT_ASK_TIMEOUT_S = int(os.getenv("DOCBOT_ASK_TIMEOUT_S", "180"))

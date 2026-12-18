@@ -1,1 +1,17 @@
 venv/
+.env
+__pycache__/
+.pytest_cache/
+
+# dane generowane przez loader (indeks, IR, katalog, tabele, cache, modele)
+src/data/index/
+src/data/ir/
+src/data/raw/
+src/data/media/
+src/data/uploads/
+src/data/cache/
+src/data/models/
+src/data/qdrant/
+src/data/catalog.sqlite3
+src/data/tables.duckdb
+src/data/parquet/

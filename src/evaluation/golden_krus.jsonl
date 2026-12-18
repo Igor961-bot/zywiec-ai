@@ -1,0 +1,14 @@
+# Zestaw wzorcowy dla "35 lat KRUS" (monografia PL). evidence = fragmenty, które MUSZĄ wystąpić w trafnym chunku. pages = strony informacyjnie.
+{"id": "prezes_1991", "question": "Kto był prezesem KRUS na początku 1991 roku?", "evidence": ["Maksymilian Delekta"], "pages": [5]}
+{"id": "uchwalenie_ustawy", "question": "Kiedy uchwalono ustawę o ubezpieczeniu społecznym rolników?", "evidence": ["20 grudnia 1990"], "pages": [9]}
+{"id": "nazwa_kusr_krus", "question": "Kiedy w debacie publicznej pojawiła się nazwa KRUS zamiast KUSR?", "evidence": ["pojawia się KRUS"], "pages": [7]}
+{"id": "liczba_pracownikow", "question": "Ilu pracowników zatrudnia KRUS i jaki procent stanowią kobiety?", "evidence": ["6 284"], "pages": [20]}
+{"id": "grupa_wiekowa", "question": "Ilu pracowników KRUS ma od 41 do 50 lat?", "evidence": ["2 239"], "pages": [20]}
+{"id": "turnus_po_pandemii", "question": "Gdzie rozpoczął się pierwszy turnus rehabilitacyjny po wznowieniu działalności CRR w czerwcu 2020?", "evidence": ["18 czerwca w CRR KRUS w Świnoujściu"], "pages": [18]}
+{"id": "skladki_covid", "question": "Za jaki okres rolnicy zostali zwolnieni ze składek w ramach tarczy antykryzysowej?", "evidence": ["II kwartał 2020"], "pages": [18]}
+{"id": "zaufanie_rolnicy", "question": "Jaki odsetek rolników deklarował zaufanie do informacji pracowników KRUS w badaniu z 2023 roku?", "evidence": ["37,5%"], "pages": [11]}
+{"id": "oddzial_tomaszow", "question": "Kiedy utworzono Oddział Regionalny KRUS w Tomaszowie Mazowieckim?", "evidence": ["1 kwietnia utworzono Oddział Regionalny KRUS w Tomaszowie Mazowieckim"], "pages": [21]}
+{"id": "profilaktyka_seniorzy", "question": "Jaki procent seniorów ze wsi nigdy nie skorzystał z badań profilaktycznych?", "evidence": ["45 procent seniorów"], "pages": [15]}
+{"id": "dzieci_turnusy", "question": "Ile dzieci rolników wzięło udział w turnusach rehabilitacyjnych od 1993 roku?", "evidence": ["37 874"], "pages": [41]}
+{"id": "off_peru", "question": "Jaka jest stolica Peru?", "evidence": [], "answerable": false}
+{"id": "off_przepis", "question": "Podaj przepis na bigos staropolski.", "evidence": [], "answerable": false}
