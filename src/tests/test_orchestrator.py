@@ -107,11 +107,23 @@ def test_unsure_numeric_question_is_still_refused_when_tables_cannot_answer(svc,
     assert res["answer"] == NO_ANSWER and not any(c["kind"] == "chat" for c in svc.llm.calls)
 
 
-def test_unsure_factual_question_never_reaches_sql(svc):
+def test_numeric_question_misrouted_as_fact_still_gets_a_table_answer(svc):
+    """Router bywa niestabilny („fakty” zamiast „liczby”) — odmowa nie może zależeć tylko od jego etykiety."""
+    doc, table = _sales(svc)
+    svc.reranker.force_score = 0.0001
+    svc.llm.intent = "fakty"
+    svc.llm.sql_attempts = [f"SELECT COUNT(*) FROM {table} WHERE sprzedaz < plan"]
+    res = AgentOrchestrator(svc).ask("Które regiony nie zrealizowały planu?", doc_id=doc)
+    assert res["answer"] != NO_ANSWER and res["trace"]["sql_rescue"] is True
+    assert [c["kind"] for c in res["citations"]] == ["sql"]
+
+
+def test_off_topic_question_is_refused_even_when_the_model_returns_junk_sql(svc):
     _sales(svc)
     svc.reranker.force_score = 0.0001
-    res = AgentOrchestrator(svc).ask("Jaka jest stolica Peru?")
-    assert res["answer"] == NO_ANSWER and not any("sql" in c.get("props", ()) for c in svc.llm.calls)
+    res = AgentOrchestrator(svc).ask("Jaka jest stolica Peru?")       # FakeLLM zwraca „SELECT 1” (nie dotyka żadnej tabeli)
+    assert res["answer"] == NO_ANSWER and "sql_rescue" not in res["trace"]
+    assert not any(c["kind"] == "chat" for c in svc.llm.calls)
 
 
 def test_aggregate_result_replaces_the_raw_rows_so_the_model_cannot_recompute(svc):

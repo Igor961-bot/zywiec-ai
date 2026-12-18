@@ -225,6 +225,7 @@ class AgentOrchestrator:
                                for t in self.svc.sql.tables_for(doc_id) if t["table_id"] in sql)
             return {"label": "Wynik zapytania do bazy liczbowej", "page": None, "chunk": None, "score": 1.0, "doc_id": doc_id,
                     "aggregate": _is_aggregate(sql), "has_value": any(v is not None for r in rows for v in r),
+                    "uses_table": bool(legend),
                     "text": f"Wynik obliczony przez bazę danych z całej tabeli.\n{legend}\nZapytanie SQL: {sql}\n"
                             f"Wynik ({len(rows)} wierszy):\n{md}"}
         return None
@@ -235,8 +236,9 @@ class AgentOrchestrator:
         niczego pewnego (typowe dla agregacji), więc zostaje tylko to, co pochodzi z tej tabeli. Zwraca (źródła, czy dodano)."""
         for d in table_docs[:SQL_MAX_DOCS]:
             src = self._sql_source(d, question, trace)
-            if not src or (rescue and not src["has_value"]):
+            if not src or (rescue and not (src["has_value"] and src["uses_table"])):  # „SELECT 1” nie jest odpowiedzią
                 continue
+            trace["sql_rescue"] = rescue
             own = [s for s in sources if s["chunk"] and s["chunk"].kind == "table" and s["chunk"].doc_id == d]
             if rescue:
                 sources = own
@@ -279,8 +281,12 @@ class AgentOrchestrator:
                     break
                 sources.append({"label": c.breadcrumb, "page": c.page, "text": text, "chunk": c, "score": s})
             table_hit = any(h.chunk.kind == "table" for h, _ in scored)
-            if intent == "liczby" or (table_hit and not low_confidence):
-                sources, added = self._add_sql(sources, [doc_id] if doc_id else r["table_docs"], query, low_confidence, trace)
+            candidates = [doc_id] if doc_id else r["table_docs"]
+            # Intencji routera nie traktujemy jako jedynej bramki: ten sam model potrafi raz uznać „Które regiony nie
+            # zrealizowały planu?” za pytanie o liczby, a raz o fakty. Niepewny reranker + dostępne tabele = próba SQL,
+            # a o odmowie decyduje ocena „answerable” modelu i to, czy zapytanie w ogóle dotyka tabeli.
+            if candidates and (intent == "liczby" or table_hit or low_confidence):
+                sources, added = self._add_sql(sources, candidates, query, low_confidence, trace)
                 low_confidence = low_confidence and not added
 
         if intent != "rozmowa" and (low_confidence or not sources):

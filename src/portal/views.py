@@ -134,6 +134,14 @@ def _ask_via_backend(
     return r.json()
 
 
+def _flash_warnings(request, docs: list[dict]) -> None:
+    """Ostrzeżenia parsera (np. „wykryto osobne tabele”, „kolumna zostaje tekstem”) widzi użytkownik na stronie czatu:
+    przy tabelach wie wtedy, czy może ufać sumom."""
+    for d in docs:
+        for w in d.get("warnings") or []:
+            messages.warning(request, f"{d.get('title') or d.get('filename') or 'Dokument'}: {w}")
+
+
 def _profile(user):
     return Profile.objects.get_or_create(user=user)[0]
 
@@ -220,6 +228,7 @@ def onboarding(request):
             return render(request, "portal/onboarding.html", {"profile": p})
         p.onboarded = True
         p.save()
+        _flash_warnings(request, indexed)
         for d in indexed:
             doc_id = d.get("doc_id", "")
             title = d.get("title") or d.get("filename", "")
@@ -246,7 +255,7 @@ def chat(request, chat_id):
         {
             "chat": c,
             "chats": request.user.chats.all().order_by("-updated_at"),
-            "messages": c.messages.all(),
+            "chat_messages": c.messages.all(),  # nie „messages”: ta nazwa należy do komunikatów flash z base.html
         },
     )
 
@@ -258,10 +267,11 @@ def new_chat(request):
         if not files:
             messages.error(request, "Wybierz co najmniej jeden dokument.")
             return render(request, "portal/new_chat.html")
-        created = []
+        created, ingested = [], []
         try:
             for f in files:
                 doc = _ingest_via_backend(f.name, f.read(), f.content_type)
+                ingested.append(doc)
                 doc_id = doc.get("doc_id", "")
                 title = doc.get("title") or doc.get("filename") or f.name
                 if not doc_id:
@@ -280,6 +290,7 @@ def new_chat(request):
         except Exception as exc:
             messages.error(request, f"Nie udało się dodać dokumentu: {exc}")
             return render(request, "portal/new_chat.html")
+        _flash_warnings(request, ingested)
         return redirect("chat", chat_id=created[0].id)
     return render(request, "portal/new_chat.html")
 
