@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontrola ingestu — Knowledge API</title>
+<style>
+  :root {
+    --bg:#f5f6f8; --card:#fff; --ink:#1b2330; --muted:#667085; --line:#e3e6eb; --accent:#1d4ed8;
+    --ok:#117a57; --okbg:#e1f4ec; --warn:#8f5f00; --warnbg:#fff2d0; --fail:#b3261e; --failbg:#fde7e5; --mutedbg:#eceef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0f131a; --card:#171c24; --ink:#e7eaf0; --muted:#97a1b2; --line:#2a313c; --accent:#7ba3ff;
+      --ok:#4cc79a; --okbg:#12332a; --warn:#e6b84c; --warnbg:#3a2f12; --fail:#ff8d84; --failbg:#3d1b18; --mutedbg:#262d38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; font-weight:650; }
+  header .sp { flex:1; }
+  main { max-width:1280px; margin:0 auto; padding:20px 24px 60px; display:grid; gap:18px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  section h2 { font-size:14px; margin:0 0 12px; font-weight:650; display:flex; align-items:center; gap:10px; }
+  section h2 small { font-weight:400; color:var(--muted); }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .kpi { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .kpi b { display:block; font-size:22px; font-weight:650; }
+  .kpi span { color:var(--muted); font-size:12px; }
+  .kpi.warn b { color:var(--warn); } .kpi.fail b { color:var(--fail); } .kpi.ok b { color:var(--ok); }
+  .pill, .b { display:inline-block; padding:1px 9px; border-radius:99px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .ok { background:var(--okbg); color:var(--ok); } .warn { background:var(--warnbg); color:var(--warn); }
+  .fail { background:var(--failbg); color:var(--fail); } .muted { background:var(--mutedbg); color:var(--muted); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; white-space:nowrap; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tr[data-doc] { cursor:pointer; } tr[data-doc]:hover td { background:var(--mutedbg); } tr.sel td { background:var(--mutedbg); }
+  .dim { color:var(--muted); } .wrap { overflow-x:auto; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:22px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.over { border-color:var(--accent); color:var(--accent); background:var(--mutedbg); }
+  .res { padding:5px 0; border-bottom:1px solid var(--line); } .res:last-child { border:0; }
+  button { font:inherit; padding:5px 12px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--accent); } button:disabled { opacity:.5; cursor:wait; }
+  button.danger { color:var(--fail); }
+  input[type=search] { font:inherit; padding:5px 10px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .bar { height:8px; border-radius:4px; background:var(--accent); min-width:2px; }
+  /* min-width:0 — bez tego element siatki nie zwęża się poniżej szerokości treści i wypycha sąsiednią kolumnę poza ekran */
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:18px; } .grid2 > * { min-width:0; }
+  .kv { display:grid; grid-template-columns:150px minmax(0,1fr); gap:4px 12px; margin:0 0 12px; } .kv dt { color:var(--muted); }
+  .kv dd { margin:0; overflow-wrap:anywhere; } td { overflow-wrap:anywhere; }
+  .chunk { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  .chunk small { color:var(--muted); display:block; margin-bottom:3px; }
+  .err { color:var(--fail); } ul.clean { margin:4px 0 0; padding-left:18px; }
+  #detail[hidden] { display:none; } .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kontrola ingestu</h1>
+  <span id="health" class="row"></span>
+  <span class="sp"></span>
+  <span id="updated" class="dim"></span>
+  <button id="refresh">Odśwież</button>
+</header>
+<main>
+  <section>
+    <h2>Stan systemu <small id="kpi-note"></small></h2>
+    <div id="kpis" class="kpis"></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Wgraj dokumenty <small>PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT, MD</small></h2>
+      <div id="drop" class="drop">Przeciągnij pliki tutaj albo kliknij, aby wybrać<input id="file" type="file" multiple hidden></div>
+      <div id="results" style="margin-top:10px"></div>
+    </section>
+    <section>
+      <h2>Wymaga uwagi <small id="attention-note"></small></h2>
+      <div id="attention"></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Dokumenty <small id="docs-note"></small><span style="flex:1"></span><input id="q" type="search" placeholder="Filtruj po nazwie…"></h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Plik</th><th>Ver.</th><th>Status</th><th>Jakość</th><th>Archetyp</th><th class="num">Chunki</th><th class="num">Tabele</th><th class="num">Ostrz.</th><th>Dodano (UTC)</th></tr></thead>
+      <tbody id="docs"></tbody>
+    </table></div>
+  </section>
+
+  <section id="detail" hidden></section>
+
+  <section>
+    <h2>Dziennik prób wgrania <small>także odrzuconych i zdublowanych</small><span id="attempt-summary" class="row" style="margin-left:auto"></span></h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Czas (UTC)</th><th>Plik</th><th>Wynik</th><th class="num">KB</th><th class="num">Chunki</th><th class="num">Tabele</th><th class="num">Czas [s]</th><th>Szczegóły</th></tr></thead>
+      <tbody id="attempts"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---------- narzędzia ----------------------------------------------------------------------------------------------
+const $ = (s) => document.querySelector(s);
+// Każda wartość z danych (nazwa pliku, ostrzeżenie, treść chunka) przechodzi przez esc() — pliki wgrywają użytkownicy,
+// więc nazwa typu <img onerror=...>.docx nie może wykonać kodu w panelu.
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => (n ?? 0).toLocaleString("pl-PL");
+const when = (s) => String(s ?? "").replace("T", " ").replace("Z", "").slice(0, 16);
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let body = null;
+  try { body = await r.json(); } catch (e) { /* odpowiedź bez JSON-a */ }
+  if (!r.ok) {
+    const d = body && body.detail;
+    throw new Error(typeof d === "string" ? d : d ? JSON.stringify(d) : "HTTP " + r.status);
+  }
+  return body;
+}
+
+const CHECK = { ok: ["ok", "OK"], warn: ["warn", "uwaga"], fail: ["fail", "błąd"], skip: ["muted", "pominięto"] };
+const OUTCOME = { indexed: ["ok", "zaindeksowano"], duplicate: ["muted", "duplikat"], quarantined: ["warn", "kwarantanna"],
+                  rejected: ["fail", "odrzucono"], error: ["fail", "błąd"] };
+const STATUS = { indexed: ["ok", "zaindeksowany"], quarantined: ["warn", "kwarantanna"] };
+const badge = (map, key) => { const [c, l] = map[key] || ["muted", key || "?"]; return `<span class="b ${c}">${esc(l)}</span>`; };
+
+let docs = [], stats = null, selected = null;
+
+// ---------- rysowanie ---------------------------------------------------------------------------------------------
+function renderHealth(h) {
+  const one = (name, v) => `<span class="pill ${v === "ok" ? "ok" : "fail"}" title="${esc(v)}">${esc(name)}: ${v === "ok" ? "działa" : "problem"}</span>`;
+  $("#health").innerHTML = one("LLM", h.llm) + one("Embeddingi", h.embeddings) + one("Reranker", h.reranker);
+}
+
+function renderKpis(s) {
+  const d = s.documents, q = s.quality || {}, t = s.timings_s, a = s.attempts.by_outcome;
+  const k = (val, label, cls = "") => `<div class="kpi ${cls}"><b>${val}</b><span>${esc(label)}</span></div>`;
+  $("#kpis").innerHTML =
+    k(fmt(d.current), "dokumenty bieżące") + k(fmt(d.chunks), "chunki w indeksie") + k(fmt(d.tables), "tabele w bazie liczbowej") +
+    k(fmt(q.ok || 0), "kontrola: OK", "ok") + k(fmt(q.warn || 0), "kontrola: uwagi", q.warn ? "warn" : "") +
+    k(fmt(q.fail || 0), "kontrola: błędy", q.fail ? "fail" : "") +
+    k(fmt(d.quarantined), "w kwarantannie", d.quarantined ? "warn" : "") + k(fmt(s.with_warnings), "z ostrzeżeniami parsera", s.with_warnings ? "warn" : "") +
+    k(fmt(s.profile_fallback), "profil z heurystyki (bez LLM)", s.profile_fallback ? "warn" : "") +
+    k(t.total_median + " s", "mediana czasu ingestu (p95: " + t.total_p95 + " s)") +
+    k(fmt(s.llm_tokens.prompt + s.llm_tokens.completion), "tokeny LLM przy ingeście") +
+    k(fmt((a.rejected || 0) + (a.error || 0) + (a.quarantined || 0)), "odrzucone próby (ostatnie " + s.attempts.recent.length + ")", (a.rejected || a.error) ? "fail" : "");
+  $("#kpi-note").textContent = `wersje nieaktualne: ${d.superseded} · wszystkich wpisów w katalogu: ${d.total}`;
+}
+
+function renderAttention(s) {
+  const list = s.attention || [];
+  $("#attention-note").textContent = list.length ? `${list.length} dok.` : "";
+  if (!list.length) { $("#attention").innerHTML = '<span class="ok pill">Wszystkie zaindeksowane dokumenty przeszły kontrolę.</span>'; return; }
+  $("#attention").innerHTML = list.map((x) =>
+    `<div class="res" data-doc="${esc(x.doc_id)}" style="cursor:pointer">${badge(CHECK, x.overall)} <b>${esc(x.filename)}</b>` +
+    `<ul class="clean dim">${x.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("");
+}
+
+function renderDocs() {
+  const f = $("#q").value.trim().toLowerCase();
+  const q = (stats && stats.quality_by_doc) || {};
+  const rows = docs.filter((d) => !f || (d.filename || "").toLowerCase().includes(f) || (d.title || "").toLowerCase().includes(f));
+  $("#docs-note").textContent = `${rows.length} z ${docs.length}`;
+  $("#docs").innerHTML = rows.map((d) => {
+    const cur = d.is_current || d.status !== "indexed" ? "" : ' <span class="b muted">nieaktualna</span>';   // kwarantanna ma własny status
+    return `<tr data-doc="${esc(d.doc_id)}" class="${d.doc_id === selected ? "sel" : ""}"><td><b>${esc(d.filename)}</b>${cur}<br><span class="dim">${esc(d.title || "")}</span></td>` +
+      `<td>v${esc(d.version)}</td><td>${badge(STATUS, d.status)}</td><td>${q[d.doc_id] ? badge(CHECK, q[d.doc_id]) : '<span class="dim">—</span>'}</td>` +
+      `<td>${esc(d.archetype || "")}</td><td class="num">${fmt(d.n_chunks)}</td><td class="num">${fmt(d.n_tables)}</td>` +
+      `<td class="num">${(d.warnings || []).length || ""}</td><td class="dim" style="white-space:nowrap">${esc(when(d.created_at))}</td></tr>`;
+  }).join("") || '<tr><td colspan="9" class="dim">Brak dokumentów.</td></tr>';
+}
+
+function renderAttempts(list) {
+  $("#attempts").innerHTML = list.map((a) =>
+    `<tr><td class="dim">${esc(when(a.ts))}</td><td>${esc(a.filename)}</td><td>${badge(OUTCOME, a.outcome)}</td><td class="num">${esc(a.size_kb)}</td>` +
+    `<td class="num">${esc(a.chunks ?? "")}</td><td class="num">${esc(a.tables ?? "")}</td><td class="num">${esc(a.seconds ?? "")}</td>` +
+    `<td class="dim">${esc(a.error || (a.superseded ? "zastąpiono wersję " + a.superseded : a.version > 1 ? "wersja " + a.version : ""))}</td></tr>`).join("") ||
+    '<tr><td colspan="8" class="dim">Brak prób.</td></tr>';
+  const c = {}; list.forEach((a) => { c[a.outcome] = (c[a.outcome] || 0) + 1; });
+  $("#attempt-summary").innerHTML = Object.entries(c).map(([k, n]) => `${badge(OUTCOME, k)} <span class="dim">${n}</span>`).join(" ");
+}
+
+async function renderDetail(id, probe = false) {
+  const box = $("#detail");
+  box.hidden = false;
+  box.innerHTML = '<span class="dim">Ładowanie…</span>';
+  try {
+    const [doc, chk, chunks] = await Promise.all([
+      api("/documents/" + encodeURIComponent(id)),
+      api("/documents/" + encodeURIComponent(id) + "/check" + (probe ? "?probe=true" : "")).catch((e) => ({ error: e.message })),
+      api("/documents/" + encodeURIComponent(id) + "/chunks?limit=4").catch(() => []),
+    ]);
+    const man = doc.manifest || {}, tm = man.timings_s || {};
+    const stages = Object.entries(tm).filter(([k]) => k !== "razem");
+    const max = Math.max(0.01, ...stages.map(([, v]) => v));
+    const checks = chk.error ? `<div class="err">${esc(chk.error)}</div>` :
+      `<table><tbody>${chk.checks.map((c) => `<tr><td>${esc(c.name)}</td><td>${badge(CHECK, c.status)}</td><td class="dim">${esc(c.detail)}</td></tr>`).join("")}</tbody></table>`;
+    box.innerHTML =
+      `<h2>${esc(doc.filename)} <small>${esc(doc.doc_id)}</small><span style="flex:1"></span>` +
+      `<button data-act="probe" data-id="${esc(id)}">Sprawdź wyszukiwaniem</button> <button data-act="reindex" data-id="${esc(id)}">Reindeksuj</button> ` +
+      `<button class="danger" data-act="delete" data-id="${esc(id)}">Usuń</button> <button data-act="close">Zamknij</button></h2>` +
+      `<div class="grid2"><div>` +
+      `<dl class="kv"><dt>Tytuł</dt><dd>${esc(doc.title)}</dd><dt>Streszczenie</dt><dd>${esc(doc.summary || "—")}</dd>` +
+      `<dt>Archetyp / profil</dt><dd>${esc(doc.archetype)} · ${esc(doc.profile_source)} · ${esc(doc.language || "")}</dd>` +
+      `<dt>Tematy</dt><dd>${esc((doc.topics || []).join(", ") || "—")}</dd><dt>Parser</dt><dd>${esc(man.parser || "—")}${doc.pages ? " · stron: " + esc(doc.pages) : ""}</dd>` +
+      `<dt>SHA-256</dt><dd class="dim">${esc((doc.sha256 || "").slice(0, 16))}…</dd></dl>` +
+      `<h2>Kontrole${chk.overall ? " " + badge(CHECK, chk.overall) : ""}</h2>${checks}` +
+      ((doc.warnings || []).length ? `<h2 style="margin-top:12px">Ostrzeżenia</h2><ul class="clean">${doc.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : "") +
+      `</div><div><h2>Czas etapów <small>razem ${esc(tm.razem ?? "?")} s</small></h2>` +
+      (stages.map(([k, v]) => `<div class="row" style="margin:3px 0"><span style="width:110px">${esc(k)}</span><div class="bar" style="width:${Math.round((v / max) * 60)}%"></div><span class="dim">${esc(v)} s</span></div>`).join("") || '<span class="dim">brak danych</span>') +
+      `<h2 style="margin-top:14px">Pierwsze chunki</h2>` +
+      (chunks.map((c) => `<div class="chunk"><small>${esc(c.kind)} · ${esc(c.strategy || "")} · ${esc(c.breadcrumb || "")}</small>${esc(c.text.slice(0, 320))}${c.text.length > 320 ? "…" : ""}</div>`).join("") || '<span class="dim">brak</span>') +
+      `</div></div>`;
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (e) {
+    box.innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  }
+}
+
+// ---------- odświeżanie -------------------------------------------------------------------------------------------
+async function refresh() {
+  $("#refresh").disabled = true;
+  try {
+    const [h, d, s] = await Promise.all([api("/health"), api("/documents?current_only=false"), api("/stats")]);
+    docs = d; stats = s;
+    renderHealth(h); renderKpis(s); renderAttention(s); renderDocs(); renderAttempts(s.attempts.recent);
+    $("#updated").textContent = "odświeżono " + new Date().toLocaleTimeString("pl-PL");
+  } catch (e) {
+    $("#kpis").innerHTML = `<span class="err">Nie udało się pobrać danych: ${esc(e.message)}</span>`;
+  } finally {
+    $("#refresh").disabled = false;
+  }
+}
+
+// ---------- wgrywanie ---------------------------------------------------------------------------------------------
+async function upload(files) {
+  const out = $("#results");
+  let i = 0;
+  for (const f of files) {
+    i++;
+    const row = document.createElement("div");
+    row.className = "res";
+    row.textContent = `(${i}/${files.length}) ${f.name} — przetwarzanie…`;
+    out.prepend(row);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      const d = (await api("/ingest", { method: "POST", body: fd })).document;
+      const dup = d.deduplicated;
+      row.innerHTML = `${badge(OUTCOME, dup ? "duplicate" : "indexed")} <b>${esc(f.name)}</b> — ${fmt(d.chunks_indexed)} chunków, ${fmt(d.tables)} tabel` +
+        (d.version > 1 ? `, wersja ${esc(d.version)}` : "") + (dup ? " (ten sam plik już był w systemie)" : "") +
+        ((d.warnings || []).length ? `<ul class="clean dim">${d.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : "");
+    } catch (e) {
+      row.innerHTML = `${badge(OUTCOME, /^Kwarantanna/.test(e.message) ? "quarantined" : "rejected")} <b>${esc(f.name)}</b> <span class="dim">${esc(e.message)}</span>`;
+    }
+  }
+  await refresh();
+}
+
+// ---------- zdarzenia ---------------------------------------------------------------------------------------------
+const drop = $("#drop"), fileInput = $("#file");
+drop.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => { upload([...fileInput.files]); fileInput.value = ""; });
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => upload([...e.dataTransfer.files]));
+$("#refresh").addEventListener("click", refresh);
+$("#q").addEventListener("input", renderDocs);
+
+// Jeden wspólny handler zamiast onclick="..." w HTML-u: id dokumentu trafia tylko do atrybutu data-*, nigdy do kodu.
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (btn) {
+    const id = btn.dataset.id, act = btn.dataset.act;
+    if (act === "close") { $("#detail").hidden = true; selected = null; renderDocs(); return; }
+    if (act === "probe") { btn.disabled = true; btn.textContent = "Sprawdzam…"; await renderDetail(id, true); return; }
+    if (act === "reindex") {
+      btn.disabled = true; btn.textContent = "Reindeksuję…";
+      try { await api("/documents/" + encodeURIComponent(id) + "/reindex", { method: "POST" }); } catch (err) { alert("Reindeks nie powiódł się: " + err.message); }
+      await refresh(); await renderDetail(id); return;
+    }
+    if (act === "delete") {
+      if (!confirm("Usunąć dokument razem z jego chunkami, tabelami i plikami? Tej operacji nie można cofnąć.")) return;
+      try { await api("/documents/" + encodeURIComponent(id), { method: "DELETE" }); } catch (err) { alert("Nie udało się usunąć: " + err.message); return; }
+      $("#detail").hidden = true; selected = null; await refresh(); return;
+    }
+  }
+  const row = e.target.closest("[data-doc]");
+  if (row) { selected = row.dataset.doc; renderDocs(); renderDetail(selected); }
+});
+
+refresh();
+</script>
+</body>
+</html>

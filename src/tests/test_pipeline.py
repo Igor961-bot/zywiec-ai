@@ -160,3 +160,43 @@ def test_delete_removes_document_from_every_store(svc):
     assert svc.vectors.count() == 0 and svc.sql.tables_for(doc["doc_id"]) == [] and svc.catalog.get(doc["doc_id"]) is None
     with pytest.raises(FileNotFoundError):
         svc.ir.load_elements(doc["doc_id"])
+
+
+@pytest.mark.parametrize("name", ['<img src=x onerror="a">.md', 'raport: Q3 "final" | v2?.md', "a\\b/c.md", "x" * 300 + ".md", "ęśąćż łódź.md"])
+def test_filenames_illegal_on_disk_do_not_break_ingest(svc, name):
+    """Nazwa pliku pochodzi od użytkownika. Znaki niedozwolone w systemie plików (Windows) dawały błąd 500 przy zapisie oryginału."""
+    d = ingest_bytes(name, txt(), svc=svc)
+    assert d["status"] == "indexed" and d["chunks_indexed"] > 3
+    assert svc.catalog.get(d["doc_id"])["filename"] == pipeline.Path(name).name       # w katalogu zostaje prawdziwa nazwa
+    assert svc.ir.load_elements(d["doc_id"])
+
+
+def test_disk_name_is_safe_and_keeps_extension():
+    from app.store.ir_store import disk_name
+    assert disk_name('a<b>:"c|d?e*.xlsx') == "a_b___c_d_e_.xlsx"
+    assert disk_name("..\\..\\etc\\passwd") == "passwd" and disk_name("") == "dokument" and disk_name("  ..  ") == "dokument"
+    long = disk_name("x" * 400 + ".docx")
+    assert len(long) <= 150 and long.endswith(".docx")
+
+
+def test_table_only_document_gets_table_preview_in_profile_prompt(svc):
+    """Regresja: dokument złożony z samych tabel (arkusz, CSV) trafiał do profilera jako pusty blok — model pisał
+    „dokument nie zawiera treści”, a tematy zgadywał. Podgląd tabel musi być w prompcie."""
+    ingest_bytes("przestoje.csv", "Linia;Przestój [min]\nL1;10\nL2;20\nL3;30\nL4;40\n".encode("cp1250"), svc=svc)
+    prompt = next(c["messages"][-1]["content"] for c in svc.llm.calls if c["kind"] == "json" and "archetype" in c["props"])
+    assert "Podgląd tabel dokumentu" in prompt and "| Linia | Przestój [min] |" in prompt and "| L2 | 20 |" in prompt
+
+
+def test_table_preview_is_bounded_and_skips_text_documents():
+    from app.ingestion.archetype import _table_preview
+    from app.models import PARAGRAPH, TABLE, Element
+    big = Element(TABLE, "\n".join(f"| wiersz {i} | " + "słowo " * 30 + "|" for i in range(50)), meta={"title": "Duża"})
+    assert _table_preview([Element(PARAGRAPH, "tylko tekst")]) == ""
+    out = _table_preview([big] * 10)
+    assert out.count("Tabela") <= 6 and len(out.splitlines()) <= 6 * 8 and out.startswith("Tabela „Duża”:")
+
+
+def test_heuristic_profile_treats_tables_with_footnotes_as_data():
+    from app.ingestion.archetype import heuristic_profile
+    from app.models import SMALL, TABLE, Element
+    assert heuristic_profile([Element(TABLE, "| a |"), Element(SMALL, "Źródło: x")], "r.xlsx").archetype == "tabela_dane"

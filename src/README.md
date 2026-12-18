@@ -102,8 +102,35 @@ jeśli nie, albo wynik jest pusty, odpowiedzią pozostaje „brak informacji”.
 do odpowiedzi — model przeliczał je sam i się mylił. Próbowane są tabele najwyżej 3 dokumentów spośród kandydatów
 wyszukiwania (do 40 fragmentów); przy dużym zbiorze właściwa tabela może się wśród nich nie znaleźć.
 
+## Kontrola ingestu
+
+„Przebieg bez wyjątku" nie znaczy „dokument wszedł w całości i da się go znaleźć". Są trzy warstwy kontroli:
+
+| Warstwa | Gdzie | Co sprawdza |
+|---|---|---|
+| Dziennik prób | `app/ingest_log.py` → `DATA_DIR/ingest_log.jsonl`, `GET /ingest/log` | Każda próba wgrania, także odrzucona (zły format, uszkodzony plik), zdublowana i zakończona błędem — czego nie widać w katalogu dokumentów. |
+| Kontrole dokumentu | `app/quality.py`, `GET /documents/{id}/check` | Spójność magazynów (chunki w katalogu = w indeksie, tabele w katalogu = w bazie liczbowej, flaga wersji, IR do reindeksu), **pokrycie tekstu** (słowa w chunkach / słowa w IR — wykrywa utratę treści), rozmiary i duplikaty chunków, źródło profilu (LLM / heurystyka), ostrzeżenia parsera. Opcja `?probe=true` pyta o pierwsze zdanie kilku chunków i sprawdza, czy wracają w top-3 (wyłapuje „zaindeksowane, ale niewyszukiwalne"). |
+| Statystyki | `GET /stats`, strona `GET /ui` | Liczby zbiorcze, wydajność etapów (mediana i p95), zużycie tokenów, lista „wymaga uwagi", dziennik prób. Panel pozwala też wgrać pliki, obejrzeć szczegóły, zreindeksować i usunąć dokument. |
+
+Dokumenty testowe generuje `python -m evaluation.make_samples` do `evaluation/samples/` (`ok/`, `problemy/`, `wersje/`; opis i oczekiwania
+w `samples/README.md` i `expected.json`). Wynik porównuje runner:
+
+```powershell
+venv\Scripts\python -m evaluation.run_samples --api http://127.0.0.1:8010   # żywe modele, przez HTTP (jak front); kod wyjścia ≠ 0 przy rozjeździe
+venv\Scripts\python -m evaluation.run_samples --no-questions               # tylko ingest, w procesie, bez kosztu LLM
+```
+
+Ten sam zestaw (bez pytań i bez skanu PDF, który wymaga modeli Docling) przechodzi w testach offline
+(`tests/test_quality.py::test_sample_documents_meet_expectations_offline`), więc zmiana parsera lub chunkera, która psuje któryś z plików,
+wychodzi w CI.
+PDF z warstwą tekstową jest generowany lokalnie (osadza czcionkę systemową) i nie jest w repozytorium.
+
+Ograniczenia: `/stats` z kontrolami czyta wszystkie chunki z indeksu, więc przy tysiącach dokumentów trzeba liczyć je po ingeście
+i zapisywać w manifeście (`?checks=false` jest tanie); dziennik to plik JSONL jednego procesu; panel nie ma uwierzytelniania.
+
 ## Znane ograniczenia
 
+- `/ui` i endpointy `DELETE`/`reindex` nie mają uwierzytelniania — przed wystawieniem poza sieć deweloperską trzeba je zamknąć za logowaniem.
 - Obrazy pomijane (brak VLM); OCR skanów wymaga zainstalowanego Tesseract (`PARSER_OCR=true`).
 - Infografiki i osie czasu w PDF wychodzą z Docling jako pourywane nagłówki.
 - Ingest jest synchroniczny (duże PDF-y: minuty; pierwsze uruchomienie pobiera modele Docling z HuggingFace).

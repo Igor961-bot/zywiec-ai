@@ -15,3 +15,7 @@ src/data/qdrant/
 src/data/catalog.sqlite3
 src/data/tables.duckdb
 src/data/parquet/
+
+# PDF z dokumentów testowych osadza całą czcionkę systemową (~0,6 MB, w Arialu z licencją) — generuje go
+# `python -m evaluation.make_samples`, w repo go nie trzymamy
+src/evaluation/samples/ok/instrukcja_BHP.pdf

@@ -7,14 +7,20 @@ from __future__ import annotations
 
 import logging
 
+from pathlib import Path
+
 import httpx
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from . import ingest_log, quality
 from .agent.orchestrator import AgentOrchestrator
 from .config import LOADER_VERSION, settings
 from .ingestion import pipeline
 from .llm_client import LLMError
+
+_DASHBOARD = Path(__file__).parent / "ui" / "dashboard.html"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 for _noisy in ("httpx", "httpcore", "urllib3"):
@@ -117,3 +123,35 @@ def reindex(doc_id: str) -> dict:
 @app.delete("/documents/{doc_id}")
 def delete(doc_id: str) -> dict:
     return {"deleted": pipeline.delete_document(doc_id)}
+
+
+# --- Kontrola ingestu: dane dla panelu /ui, ale też dla monitoringu (curl, Prometheus exporter, CI) -------------------------
+@app.get("/stats")
+def stats(checks: bool = True, log_limit: int = 50) -> dict:
+    """Zbiorcze liczby: stan katalogu, wydajność, jakość (szybkie sprawdzenia spójności), ostatnie próby wgrania.
+    `checks=false` pomija sprawdzenia (tanie, bez czytania indeksu) — dla częstego odpytywania."""
+    return quality.collect_stats(_orch.svc, with_checks=checks, log_limit=max(1, min(log_limit, 500)))
+
+
+@app.get("/documents/{doc_id}/check")
+def check(doc_id: str, probe: bool = False, probe_n: int = 5) -> dict:
+    """Szczegółowa kontrola jednego dokumentu. `probe=true` dodatkowo sprawdza wyszukiwaniem, czy chunki są odnajdywalne
+    (woła embeddingi, więc nie jest wykonywane domyślnie)."""
+    try:
+        return quality.check_document(_orch.svc, doc_id, probe=probe, probe_n=max(1, min(probe_n, 20)))
+    except KeyError:
+        raise HTTPException(404, "Nie ma takiego dokumentu") from None
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=f"Model niedostępny: {exc}") from exc
+
+
+@app.get("/ingest/log")
+def ingest_attempts(limit: int = 100) -> list[dict]:
+    """Dziennik prób wgrania, od najnowszej — także odrzuconych i zdublowanych, których nie ma w katalogu."""
+    return ingest_log.recent(max(1, min(limit, 1000)))
+
+
+@app.get("/ui", response_class=HTMLResponse)
+def ui() -> HTMLResponse:
+    """Panel kontroli ingestu: jeden plik HTML z JavaScriptem, który woła powyższe endpointy (patrz `app/ui/dashboard.html`)."""
+    return HTMLResponse(_DASHBOARD.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})

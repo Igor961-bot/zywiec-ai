@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .. import ingest_log
 from ..config import LOADER_VERSION, settings
 from ..models import TABLE, Chunk, DocProfile, Element, TableData
 from ..services import Services, get_services
@@ -80,6 +81,29 @@ def _stage(name: str, timings: dict[str, float], progress: Progress | None, doc_
 
 def ingest_bytes(filename: str, data: bytes, content_type: str | None = None, progress: Progress | None = None,
                  svc: Services | None = None) -> dict[str, Any]:
+    """Wejście do ingestu. Opakowuje `_ingest` dziennikiem prób: każda próba — udana, zdublowana, odrzucona
+    czy zakończona błędem — zostawia wpis (patrz `ingest_log`), bo odrzuceń nie widać w katalogu dokumentów."""
+    name, t0 = Path(filename).name or "dokument", time.time()
+    base = {"filename": name, "size_kb": round(len(data) / 1024, 1), "sha256": sha256_bytes(data)[:12]}
+    try:
+        res = _ingest(filename, data, content_type, progress, svc)
+    except IngestError as exc:
+        msg = str(exc)
+        ingest_log.record({**base, "outcome": "quarantined" if msg.startswith("Kwarantanna") else "rejected",
+                           "error": msg[:400], "seconds": round(time.time() - t0, 2)})
+        raise
+    except Exception as exc:  # noqa: BLE001 - np. LLMError; zapisujemy i oddajemy dalej bez zmian
+        ingest_log.record({**base, "outcome": "error", "error": f"{type(exc).__name__}: {exc}"[:400],
+                           "seconds": round(time.time() - t0, 2)})
+        raise
+    ingest_log.record({**base, "outcome": "duplicate" if res.get("deduplicated") else "indexed", "doc_id": res["doc_id"],
+                       "chunks": res["chunks_indexed"], "tables": res["tables"], "warnings": len(res["warnings"]),
+                       "version": res["version"], "superseded": res.get("superseded"), "seconds": round(time.time() - t0, 2)})
+    return res
+
+
+def _ingest(filename: str, data: bytes, content_type: str | None = None, progress: Progress | None = None,
+            svc: Services | None = None) -> dict[str, Any]:
     svc = svc or get_services()
     filename = Path(filename).name or "dokument"
     if len(data) > settings.max_upload_mb * 1024 * 1024:
@@ -93,6 +117,7 @@ def ingest_bytes(filename: str, data: bytes, content_type: str | None = None, pr
     doc_id = make_doc_id(filename, sha)
     timings: dict[str, float] = {}
     llm_before = svc.llm.snapshot() if hasattr(svc.llm, "snapshot") else {}
+    embed_before = dict(getattr(svc.embedder, "stats", {}))
     t_all = time.time()
     svc.ir.save_raw(sha, filename, data)
 
@@ -172,7 +197,8 @@ def ingest_bytes(filename: str, data: bytes, content_type: str | None = None, pr
                    "density_mean": round(statistics.fmean(c.density for c in chunks), 3)},
         "enrich": enrich_stats, "timings_s": {**timings, "razem": round(time.time() - t_all, 2)},
         "llm_usage": {k: llm_after.get(k, 0) - llm_before.get(k, 0) for k in llm_after},
-        "embed": dict(getattr(svc.embedder, "stats", {})), "superseded": superseded,
+        # statystyki embeddera narastają przez cały czas życia procesu — do manifestu idzie przyrost dla tego dokumentu
+        "embed": {k: v - embed_before.get(k, 0) for k, v in getattr(svc.embedder, "stats", {}).items()}, "superseded": superseded,
     }
     doc = {
         "doc_id": doc_id, "sha256": sha, "filename": filename, "title": profile.title, "archetype": profile.archetype,

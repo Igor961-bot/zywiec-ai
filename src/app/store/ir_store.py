@@ -6,12 +6,27 @@ interfejsem BlobStore (MinIO/S3)."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 from ..config import settings
 from ..models import Element
+
+
+_ILLEGAL = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def disk_name(filename: str, limit: int = 150) -> str:
+    """Bezpieczna nazwa pliku na dysku. Nazwa pochodzi od użytkownika i bywa niedozwolona w systemie plików (Windows nie przyjmie
+    `<>:"|?*`, kropki ani spacji na końcu) — bez tego upload kończył się błędem 500. Prawdziwa nazwa zostaje w katalogu dokumentów;
+    plik jest adresowany hashem, więc nazwa na dysku służy tylko człowiekowi."""
+    name = _ILLEGAL.sub("_", Path(filename.replace("\\", "/")).name).strip(" .")
+    stem, dot, ext = name.rpartition(".")
+    if len(name) > limit:
+        name = (stem[: limit - len(ext) - 1] + dot + ext) if dot and len(ext) < 12 else name[:limit]
+    return name or "dokument"
 
 
 class IRStore:
@@ -22,7 +37,7 @@ class IRStore:
     def save_raw(self, sha: str, filename: str, data: bytes) -> Path:
         d = self.raw_dir / sha[:2] / sha
         d.mkdir(parents=True, exist_ok=True)
-        p = d / Path(filename).name
+        p = d / disk_name(filename)
         if not p.exists():
             p.write_bytes(data)
         return p

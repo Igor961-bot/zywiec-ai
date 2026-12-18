@@ -33,6 +33,25 @@ def test_parse_csv_cp1250_semicolon_decimal_comma():
     assert td.rows[0] == ["Śląsk", 1234.5]
 
 
+PL = "ĄĆĘŁŃÓŚŹŻ ąćęłńóśźż"
+
+
+@pytest.mark.parametrize("enc,bom", [("utf-8", b""), ("utf-8", b"\xef\xbb\xbf"), ("cp1250", b""), ("utf-16", b"")])
+@pytest.mark.parametrize("rows", [1, 3, 40])
+def test_decode_keeps_polish_letters_in_every_common_encoding_and_size(enc, bom, rows):
+    """Regresja: statystyczne zgadywanie kodowania brało krótki cp1250 za cp1257 („Północ” → „Pó³noc”) — po cichu, bez ostrzeżenia."""
+    text = "Region;Sprzedaż\n" + "".join(f"{PL} Północ {i};{i}\n" for i in range(rows))
+    data = bom + text.encode(enc)          # utf-16 dostaje BOM od Pythona
+    assert tabular.decode_bytes(data) == text
+
+
+def test_decode_short_cp1250_csv_is_not_taken_for_baltic():
+    data = "Region;Sprzedaż\nPółnoc;100\nPołudnie;ok. 5\nWschód;90\nZachód;130\n".encode("cp1250")
+    (el,) = tabular.parse_csv(data, "x.csv")
+    td = tabular.TableData.from_json(el.meta["table"])
+    assert td.columns == ["Region", "Sprzedaż"] and [r[0] for r in td.rows] == ["Północ", "Południe", "Wschód", "Zachód"]
+
+
 def test_table_card_describes_schema_not_values_dump():
     td = tabular.build_table("sprzedaż", ["Region", "Wartość"], [["A", "1"], ["B", "9"], ["A", "5"]])
     card = tabular.table_card(td, "Sprzedaż")

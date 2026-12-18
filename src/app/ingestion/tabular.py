@@ -23,18 +23,22 @@ log = logging.getLogger(__name__)
 
 
 def decode_bytes(data: bytes) -> str:
-    """Dekoduje plik tekstowy (UTF-8, cp1250, ...) — wykrywa kodowanie zamiast zgadywać."""
+    """Dekoduje plik tekstowy. Kolejność jest deterministyczna, a statystyka (charset_normalizer) dopiero na końcu:
+
+    BOM → UTF-8 (ścisłe) → cp1250 → charset_normalizer → latin-1. Eksport CSV z polskiego Excela to cp1250, a poprawny UTF-8
+    z polskimi literami praktycznie nigdy nie jest przypadkowo poprawnym UTF-8, więc ścisłe próby rozstrzygają jednoznacznie.
+    Statystyka sama myli się na krótkich plikach: 4-wierszowy cp1250 uznawała za cp1257 i „Północ” stawało się „Pó³noc”."""
     if data.startswith(b"\xef\xbb\xbf"):
         return data[3:].decode("utf-8", errors="replace")
-    best = from_bytes(data).best()
-    if best is not None:
-        return str(best)
-    for enc in ("utf-8", "cp1250", "latin-1"):
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):       # „Tekst Unicode” z Excela: UTF-16 z BOM
+        return data.decode("utf-16", errors="replace")
+    for enc in ("utf-8", "cp1250"):
         try:
             return data.decode(enc)
         except UnicodeDecodeError:
             continue
-    return data.decode("utf-8", errors="replace")
+    best = from_bytes(data).best()
+    return str(best) if best is not None else data.decode("latin-1")
 
 
 def _clean_header(raw: list[Any]) -> list[str]:

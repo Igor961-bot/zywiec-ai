@@ -13,7 +13,7 @@ from typing import Any
 import yaml
 
 from ..llm_client import LLMClient, LLMError
-from ..models import HEADING, LIST, PARAGRAPH, TABLE, DocProfile, Element
+from ..models import HEADING, LIST, PARAGRAPH, SMALL, TABLE, DocProfile, Element
 from ..text_utils import count_words, density_score, one_line
 
 log = logging.getLogger(__name__)
@@ -79,12 +79,32 @@ def _sample(elements: list[Element]) -> tuple[list[str], str, list[str]]:
     return heads, "\n".join(start), mids
 
 
+def _table_preview(elements: list[Element], max_tables: int = 6, max_lines: int = 7, max_words: int = 450) -> str:
+    """Podgląd tabel (tytuł, nagłówek, pierwsze wiersze) dla profilera. Bez tego dokument złożony z samych tabel — czyli każdy
+    arkusz i CSV — trafiał do LLM jako pusty blok, a model uczciwie pisał „dokument nie zawiera treści” i zgadywał tematy."""
+    out: list[str] = []
+    words = 0
+    for e in elements:
+        if e.kind != TABLE or not e.text:
+            continue
+        title = (e.meta or {}).get("title") or ""
+        block = (f"Tabela „{one_line(str(title), 90)}”:\n" if title else "Tabela:\n") + "\n".join(e.text.splitlines()[:max_lines])
+        w = count_words(block)
+        if out and words + w > max_words:
+            break
+        out.append(block)
+        words += w
+        if len(out) >= max_tables:
+            break
+    return "\n\n".join(out)
+
+
 def heuristic_profile(elements: list[Element], filename: str) -> DocProfile:
     """Zapasowy profil bez LLM: wystarcza, by potok nie stanął (zasada: nigdy nie zawodzić po cichu — oznaczamy `source`)."""
     kinds = {e.kind for e in elements}
     heads = [e.text for e in elements if e.kind == HEADING]
     text = " ".join(e.text for e in elements if e.kind in (PARAGRAPH, LIST))[:20000].lower()
-    if kinds == {TABLE}:
+    if kinds and kinds <= {TABLE, SMALL}:        # tabele, ewentualnie z przypisami pod nimi
         arche = "tabela_dane"
     elif any(w in text for w in ("krok 1", "procedura", "instrukcja", "ostrzeżenie")) and density_score(text[:5000]) > 0.5:
         arche = "instrukcja_sop"
@@ -105,12 +125,14 @@ def profile_document(elements: list[Element], filename: str, llm: LLMClient | No
     vocab = load_vocab()["topics"]
     topic_ids = list(vocab)
     heads, start, mids = _sample(elements)
+    tables = _table_preview(elements)
     archetypes = "\n".join(f"- {k}: {v['label']}" for k, v in ARCHETYPES.items())
     topics = "\n".join(f"- {k}: {v}" for k, v in vocab.items())
     user = (
         f"Nazwa pliku: {filename}\n\n"
         f"Spis nagłówków dokumentu:\n" + ("\n".join(f"- {one_line(h, 90)}" for h in heads) or "(brak)") + "\n\n"
         f"Początek dokumentu:\n<dokument>\n{start}\n</dokument>\n\n"
+        + (f"Podgląd tabel dokumentu:\n<dokument>\n{tables}\n</dokument>\n\n" if tables else "")
         + "".join(f"Fragment ze środka:\n<dokument>\n{m}\n</dokument>\n\n" for m in mids)
         + f"Dostępne klasy dokumentu:\n{archetypes}\n\nSłownik tematów (wybierz 1-3 identyfikatory):\n{topics}\n\n"
         "Zwróć JSON: title (tytuł dokumentu), archetype, language, summary (2-3 zdania po polsku: o czym jest dokument), "
